@@ -10,6 +10,16 @@ SOUTH = "driver-lounge"
 INIT = "2026-12-02T01:00:00.000Z"
 NOW = "2026-12-04T01:00:00.000Z"
 
+# 双栈成组演示：NORTH 场站为同一服务名登记两条获准线路组合。
+DUAL_GROUP = "ticket-dual"
+LEGACY_COMBO = "legacy-line"
+NEW_COMBO = "new-line"
+LEGACY_A = "192.0.2.41"          # 落在 legacy-line 的 A 侧 192.0.2.0/25
+LEGACY_AAAA = "2001:db8::41"     # 落在 legacy-line 的 AAAA 侧 2001:db8::/48
+NEW_A = "192.0.2.200"            # 落在 new-line 的 A 侧 192.0.2.128/25
+NEW_AAAA = "2001:db8:1::7"      # 落在 new-line 的 AAAA 侧 2001:db8:1::/48
+BAD_AAAA = "2001:db9::9"         # 超出规则 2001:db8::/32，属不合规 IPv6
+
 
 def at(seconds, day=3):
     return f"2026-12-{day:02}T01:{seconds // 60:02}:{seconds % 60:02}.000Z"
@@ -77,3 +87,43 @@ def lookup(site=NORTH, seconds=1, host=OWNER, kind="A", day=3):
 
 def query(from_second=0, until=59, **extras):
     return {"from": at(from_second), "until": at(until), **extras}
+
+
+def dual_policy(id="dual-winter", since=INIT, *, combos=None):
+    """在标准合成政策的 NORTH 场站上登记双栈成组要求。
+
+    默认两条组合把旧 IPv4/旧 IPv6 与新 IPv4/新 IPv6 分别配对，
+    两侧网段都包含在规则已许可的 192.0.2.0/24 与 2001:db8::/32 内，
+    因而“各自合规但跨组合”也能被成组核对识别。
+    """
+    document = policy(id=id, since=since)
+    north = document["sites"][0]
+    # 成组演示需要跨分钟观察共同有效期，放宽该规则的 TTL 上限；
+    # 报文 TTL 仍会被 min(记录 TTL, ttl_ceiling) 约束。
+    north["rules"][0]["ttl_ceiling"] = 3600
+    north["rules"][0]["negative_ceiling"] = 60
+    north["groups"] = [{
+        "id": DUAL_GROUP,
+        "name": OWNER,
+        "combos": combos if combos is not None else [
+            {"id": LEGACY_COMBO,
+             "a_addresses": ["192.0.2.0/25"],
+             "aaaa_addresses": ["2001:db8::/48"]},
+            {"id": NEW_COMBO,
+             "a_addresses": ["192.0.2.128/25"],
+             "aaaa_addresses": ["2001:db8:1::/48"]},
+        ],
+    }]
+    return document
+
+
+def aaaa_probe(identifier, address=NEW_AAAA, captured=None, ttl=300, **opts):
+    """构造一条 AAAA 合成观察（默认走 NORTH/onsite 的 UDP）。"""
+    return probe(identifier, captured=captured or at(2),
+                 message=answer(address, kind="AAAA", ttl=ttl),
+                 question={"name": OWNER, "type": "AAAA"}, **opts)
+
+
+def group_lookup(seconds=3, day=3, *, group=DUAL_GROUP, by_name=False, site=NORTH):
+    selector = {"name": OWNER} if by_name else {"group": group}
+    return {"site": site, "reference": at(seconds, day), "items": [selector]}

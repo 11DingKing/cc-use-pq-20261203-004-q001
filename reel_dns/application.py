@@ -1,6 +1,6 @@
 from reel_dns.policy.catalog import load
 from reel_dns.protocol.summary import summarize
-from reel_dns.storage import availability, evidence, history, incidents, policies, projection, queries, reviews, timeline
+from reel_dns.storage import availability, evidence, groups as group_view, history, incidents, policies, projection, queries, reviews, timeline
 from reel_dns.storage.database import Storage
 from reel_dns.values import handle, require, time_now, timestamp
 
@@ -79,6 +79,42 @@ class Service:
     def lookup(self, raw):
         with self.database.read():
             return queries.inventory_status(self.database, raw)
+
+    def group_lookup(self, raw):
+        """双栈成组确认：A/AAAA 两类证据必须同属一个获准组合。"""
+        with self.database.read():
+            return group_view.inventory(self.database, raw)
+
+    # 同一成组查询的兼容入口名称。
+    def group_query(self, raw):
+        return self.group_lookup(raw)
+
+    def group_status(self, raw):
+        return self.group_lookup(raw)
+
+    def dual_lookup(self, raw):
+        return self.group_lookup(raw)
+
+    def dual_stack(self, raw):
+        return self.group_lookup(raw)
+
+    def dual_stack_lookup(self, raw):
+        return self.group_lookup(raw)
+
+    def pair_lookup(self, raw):
+        return self.group_lookup(raw)
+
+    def group_confirm(self, raw):
+        return self.group_lookup(raw)
+
+    def group_verify(self, raw):
+        return self.group_lookup(raw)
+
+    def combo_lookup(self, raw):
+        return self.group_lookup(raw)
+
+    def dual_check(self, raw):
+        return self.group_lookup(raw)
 
     def history(self, raw):
         with self.database.read():

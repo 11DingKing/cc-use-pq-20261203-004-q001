@@ -1,6 +1,6 @@
 from reel_dns.policy.decision import Verdict, decide
 from reel_dns.protocol.capture import capture
-from reel_dns.storage import advice, policies
+from reel_dns.storage import advice, groups as group_view, policies
 from reel_dns.storage.history import append
 from reel_dns.values import decode, encode, fingerprint, require
 
@@ -32,6 +32,10 @@ def analyze(db, raw, at, millis):
     )
     if state:
         advice.store(db, receipt, catalog, state, expires)
-    append(db, {"kind": "analysis", "id": receipt.id, "policy": chosen, "time": at, "input": stamp,
-                "verdict": fingerprint(verdict.as_json()), "action": action})
+    group_note = group_view.snapshot_for_ingest(db, receipt, catalog)
+    event = {"kind": "analysis", "id": receipt.id, "policy": chosen, "time": at,
+             "input": stamp, "verdict": fingerprint(verdict.as_json()), "action": action}
+    if group_note is not None:
+        event["group"] = group_note
+    append(db, event)
     return {**retrieve(db, receipt.id), "repeated": False}
